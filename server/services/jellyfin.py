@@ -90,7 +90,8 @@ class JellyfinLibraryService:
     def _headers(self) -> dict[str, str]:
         if not self.settings.jellyfin_api_key:
             return {}
-        return {"X-Emby-Token": self.settings.jellyfin_api_key}
+        # Jellyfin 10.11+: la cabecera X-Emby-Token esta desactivada (EnableLegacyAuthorization=false). 2026-12-01
+        return {"Authorization": f'MediaBrowser Token="{self.settings.jellyfin_api_key}"'}
 
     def _fetch_items(self, item_type: str, fields: str = "") -> list[dict[str, Any]]:
         if not self.settings.jellyfin_user_id or not self.settings.jellyfin_api_key:
@@ -156,8 +157,8 @@ class JellyfinLibraryService:
         if tmdb_id and self.tmdb_image_service:
             image_url = self.tmdb_image_service.get_poster_url(tmdb_id, item_type)
 
-        api_key = self.settings.jellyfin_api_key
-        auth_suffix = f"&api_key={api_key}" if api_key else ""
+        # Las imagenes de Jellyfin son publicas: no se añade la clave a las URLs (antes ?api_key= la exponia en el navegador). 2026-12-01
+        auth_suffix = ""
         if item_id and public_url:
             if not image_url and has_primary:
                 image_url = (
