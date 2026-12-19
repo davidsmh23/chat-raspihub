@@ -7,7 +7,7 @@ services:
       PORT: "3752"
       GENAI_DEFAULT_MODEL: gemini-3-flash-preview
       JELLYFIN_URL: http://10.0.0.1:8096
-      JELLYFIN_PUBLIC_URL: https://jellyfin.davidsmh.es
+      JELLYFIN_PUBLIC_URL: https://raspihub.davidsmh.es
       JELLYFIN_USER_ID: 90ca75105d0c4c149189d01d29b827b6
       OMDB_API_KEY: ""
       CACHE_REFRESH_INTERVAL_SECONDS: "3600"
