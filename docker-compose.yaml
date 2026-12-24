@@ -5,11 +5,11 @@ services:
       context: .
       dockerfile: dockerfile
     container_name: chat-ia
+    mem_limit: 384m   # 2026-12-23: tope con holgura sobre el pico de 14 dias
+    security_opt: [no-new-privileges:true]
     restart: unless-stopped
     env_file:
       - .env
-    ports:
-      - "${APP_PORT:-3752}:3752"
     networks:
       - proxy_net
     healthcheck:
