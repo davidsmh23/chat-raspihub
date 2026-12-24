@@ -1,0 +1,49 @@
+# Compila la imagen ARM64 en GitHub (runner ARM nativo) y la publica en GHCR (privada). La Pi solo la descarga.
+# Se lanza al cambiar el código, a mano (Run workflow) y una vez al mes desde cero, para que lleve los parches de seguridad de su imagen base.
+# La instala ~/scripts/actualizar-contenedores.py a las 06:45, o "docker compose pull" a mano. 2026-12-23
+name: "Imagen chat-ia (ARM64 -> GHCR)"
+on:
+  push:
+    branches: [main]
+    paths: ["dockerfile", "requirements.txt", "package*.json", "*.py", "*.ts", "index.html", "server/**", "src/**", "public/**", ".github/workflows/imagen-chat-ia.yml"]
+  schedule:
+    - cron: "23 3 3 * *"
+  workflow_dispatch:
+permissions:
+  contents: read
+  packages: write
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {imagen: chat-ia, contexto: ., dockerfile: dockerfile}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.contexto }}
+          file: ${{ matrix.contexto }}/${{ matrix.dockerfile }}
+          platforms: linux/arm64
+          push: true
+          pull: true
+          no-cache: ${{ github.event_name == 'schedule' }}
+          tags: |
+            ghcr.io/davidsmh23/${{ matrix.imagen }}:latest
+            ghcr.io/davidsmh23/${{ matrix.imagen }}:${{ github.sha }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+          cache-from: type=gha,scope=${{ matrix.imagen }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.imagen }}
