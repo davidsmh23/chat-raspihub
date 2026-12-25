@@ -1,9 +1,7 @@
 services:
   chat-ia:
-    image: davidsmh233/jellyfin-ai-chat
-    build:
-      context: .
-      dockerfile: dockerfile
+    image: ghcr.io/davidsmh23/chat-ia:latest   # 2026-12-24: se compila en GitHub Actions, tambien una vez al mes. Plan B: build local, descomentar
+    # build: {context: ., dockerfile: dockerfile}
     container_name: chat-ia
     mem_limit: 384m   # 2026-12-23: tope con holgura sobre el pico de 14 dias
     security_opt: [no-new-privileges:true]
