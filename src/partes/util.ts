@@ -52,3 +52,14 @@ export function momento(hoy = new Date()): string {
   const h = hoy.getHours();
   return h >= 20 || h < 5 ? "esta noche" : h >= 15 ? "esta tarde" : "hoy";
 }
+
+/** El color medio de un cartel suele salir apagado: se aviva para que dé luz. Si es casi gris, el violeta de la casa. */
+export function tono(color: string | null | undefined): string {
+  const n = color ? parseInt(color.slice(1), 16) : 0;
+  const [r, g, b] = [(n >> 16) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
+  const max = Math.max(r, g, b);
+  const d = max - Math.min(r, g, b);
+  if (d < 0.05) return "hsl(262 60% 46%)";
+  const h = max === r ? ((g - b) / d + 6) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return `hsl(${Math.round(h * 60)} 62% 44%)`;
+}

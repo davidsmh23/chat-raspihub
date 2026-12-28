@@ -90,6 +90,7 @@ class Item:
     anadido: str
     anime: bool
     imagenes: dict[str, str]
+    tmdb: str | None = None
     claves: frozenset[str] = field(default_factory=frozenset)      # palabras de título, etiquetas y géneros
     color: str | None = None                                       # color medio del cartel, para pintar algo mientras carga
     texto: str = ""                                                # lo que se convierte en vector
@@ -131,10 +132,10 @@ def _item(raw: dict[str, Any]) -> Item:
         lema=((raw.get("Taglines") or [""])[0] or "").strip(), nota=round(nota, 1) if nota else None, critica=raw.get("CriticRating"),
         edad=_EDAD.get((raw.get("OfficialRating") or "").upper().strip()), direccion=nombres("Director", 3) or nombres("Creator", 3), guion=nombres("Writer", 3),
         reparto=tuple((p["Name"], (p.get("Role") or "").replace("(voice)", "(voz)").strip()) for p in gente if p.get("Type") == "Actor" and p.get("Name"))[:30],
-        estudios=tuple(s["Name"] for s in raw.get("Studios") or [] if s.get("Name")), paises=paises, anadido=(raw.get("DateCreated") or "")[:10], anime=anime, imagenes=imagenes,
+        estudios=tuple(s["Name"] for s in raw.get("Studios") or [] if s.get("Name")), paises=paises, anadido=(raw.get("DateCreated") or "")[:10], anime=anime, imagenes=imagenes, tmdb=(raw.get("ProviderIds") or {}).get("Tmdb"),
         color=_color(((raw.get("ImageBlurHashes") or {}).get("Primary") or {}).get(img.get("Primary"))),
     )
-    it.claves = frozenset(w for w in plano(" ".join([it.titulo, it.original, *etiquetas, *generos, *it.estudios, *paises])).split() if len(w) > 2)
+    it.claves = frozenset(w[:-1] if w.endswith("s") and len(w) > 4 else w for w in plano(" ".join([it.titulo, it.original, *etiquetas, *generos, *it.estudios, *paises])).split() if len(w) > 2)
     it.texto = ". ".join(x for x in (
         f"{it.titulo} ({it.anio})" if it.anio else it.titulo, it.original if it.original != it.titulo else "",
         "Serie" if tipo == "serie" else "Película", ", ".join(GENEROS[g] for g in it.generos), ", ".join(etiquetas[:25]), it.lema, it.sinopsis[:900],
@@ -161,7 +162,7 @@ class Catalogo:
     # ---- carga ----
     def _pedir(self, tipo: str) -> list[dict[str, Any]]:
         r = requests.get(f"{self.s.jellyfin_url}/Items", timeout=60, headers={"Authorization": f'MediaBrowser Token="{self.s.jellyfin_api_key}"'},
-                         params={"userId": self.s.jellyfin_user_id, "Recursive": "true", "IncludeItemTypes": tipo, "Fields": CAMPOS, "EnableUserData": "false"})
+                         params={"userId": self.s.jellyfin_user_id, "Recursive": "true", "IncludeItemTypes": tipo, "Fields": CAMPOS})   # sin «EnableUserData=false»: con él, Jellyfin no da los capítulos
         r.raise_for_status()
         return r.json().get("Items", [])
 
@@ -189,7 +190,7 @@ class Catalogo:
                 items.append(_item(raw))
             except Exception:                                        # noqa: BLE001 — una ficha rota no tumba el catálogo
                 log.exception("Ficha ilegible: %s", raw.get("Name"))
-        self._vectores(items)
+        cache = self._con_vector(items)
         titulos: dict[str, list[Item]] = {}
         personas: dict[str, str] = {}
         estudios: dict[str, str] = {}
@@ -206,41 +207,47 @@ class Catalogo:
             self.items, self.por_id, self.titulos, self.personas, self.estudios = items, {i.id: i for i in items}, titulos, personas, estudios
             self.media = sum(notas) / len(notas) if notas else 7.0
             self.actualizado = time.time()
+        self._vectores_nuevos(items, cache)                          # ya se puede preguntar mientras se calculan
         log.info("Catálogo: %d títulos, %d con vector", len(items), sum(i.vector is not None for i in items))
 
     # ---- vectores (se guardan en disco: solo se calculan los títulos nuevos o cambiados) ----
-    def _vectores(self, items: list[Item]) -> None:
-        if not self._vectorizar:
-            return
-        fichero = self.s.data_dir / "vectores.json"
+    @staticmethod
+    def _huella(it: Item) -> str:
+        return hashlib.sha1(it.texto.encode()).hexdigest()[:16]
+
+    def _con_vector(self, items: list[Item]) -> dict[str, list[float]]:
         try:
-            cache = json.loads(fichero.read_text())
-            if cache.get("modelo") != self.s.embed_model:
-                raise ValueError
-        except Exception:                                            # noqa: BLE001
-            cache = {"modelo": self.s.embed_model, "v": {}}
-        huella = lambda it: hashlib.sha1(it.texto.encode()).hexdigest()[:16]
-        faltan = [it for it in items if huella(it) not in cache["v"]]
+            d = json.loads((self.s.data_dir / "vectores.json").read_text())
+            cache = d["v"] if d.get("modelo") == self.s.embed_model else {}
+        except (OSError, ValueError, KeyError):
+            cache = {}
+        for it in items:
+            if v := cache.get(self._huella(it)):
+                it.vector = array("d", v)
+        return cache
+
+    def _vectores_nuevos(self, items: list[Item], cache: dict[str, list[float]]) -> None:
+        faltan = [it for it in items if it.vector is None]
+        if not self._vectorizar or not faltan:
+            return
         for i in range(0, len(faltan), 25):
             lote = faltan[i:i + 25]
             try:
                 for it, v in zip(lote, self._vectorizar([x.texto for x in lote])):
                     n = sqrt(sumprod(v, v)) or 1
-                    cache["v"][huella(it)] = [round(x / n, 5) for x in v]
-            except Exception as e:                                   # noqa: BLE001 — sin vectores se busca por palabras
-                log.warning("Vectores pendientes (%d): %s", len(faltan) - i, e)
+                    cache[self._huella(it)] = [round(x / n, 5) for x in v]
+                    it.vector = array("d", cache[self._huella(it)])
+            except Exception as e:                                   # noqa: BLE001 — sin vectores se busca por palabras; se reintenta en el próximo refresco
+                log.warning("Vectores pendientes (%d): %s", len(faltan) - i, e or type(e).__name__)
                 break
-        vivos = {huella(it) for it in items}
-        for it in items:
-            v = cache["v"].get(huella(it))
-            it.vector = array("d", v) if v else None
-        if faltan:
-            cache["v"] = {k: v for k, v in cache["v"].items() if k in vivos}
-            self._guardar(fichero, json.dumps(cache).encode())
+        vivos = {self._huella(it) for it in items}
+        self._guardar(self.s.data_dir / "vectores.json", json.dumps({"modelo": self.s.embed_model, "v": {k: v for k, v in cache.items() if k in vivos}}).encode())
 
     def _guardar(self, ruta: Path, datos: bytes) -> None:
         try:
             ruta.parent.mkdir(parents=True, exist_ok=True)
+            if ruta.exists() and ruta.stat().st_size == len(datos) and ruta.read_bytes() == datos:
+                return                                               # sin cambios no se escribe: el disco lo agradece
             tmp = ruta.with_suffix(".tmp")
             tmp.write_bytes(datos)
             tmp.replace(ruta)
@@ -249,6 +256,10 @@ class Catalogo:
 
     def vigilar(self) -> None:
         def bucle() -> None:
+            try:                                                     # de entrada, la copia del disco: tras un reinicio se contesta en un segundo
+                self.cargar(json.loads((self.s.data_dir / "biblioteca.json").read_bytes()))
+            except (OSError, ValueError):
+                pass
             while True:
                 ok = self.refrescar()
                 time.sleep(self.s.refresh_seconds if ok else 60)

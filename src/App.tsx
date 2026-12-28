@@ -15,9 +15,17 @@ export default function App() {
   const charlando = c.turnos.length > 0;
 
   useEffect(() => {
-    inicio()
-      .then(setDatos)
-      .catch(() => {}); // sin portada bonita también se puede preguntar
+    let reloj = 0;
+    let veces = 0;
+    // si falla se puede preguntar igual; se reintenta un par de veces por si el servidor está arrancando
+    const pedir = () =>
+      inicio()
+        .then(setDatos)
+        .catch(() => {
+          if (veces++ < 4) reloj = window.setTimeout(pedir, 2500 * veces);
+        });
+    void pedir();
+    return () => window.clearTimeout(reloj);
   }, []);
 
   const enviar = useCallback((mensaje: string, base?: string) => void c.enviar(mensaje, base), [c.enviar]);
@@ -28,7 +36,7 @@ export default function App() {
 
   return (
     <>
-      <header className="barra">
+      <header className={`barra${charlando ? " con-fondo" : ""}`}>
         <div className="ancho">
           <a
             className="marca"
@@ -78,13 +86,13 @@ export default function App() {
             <p className="aviso">
               {c.vistas.length ? (
                 <>
-                  {c.vistas.length === 1 ? "1 título marcado como visto" : `${c.vistas.length} títulos marcados como vistos`}, no los recomiendo.{" "}
+                  {c.vistas.length === 1 ? "1 título marcado como visto: no lo recomendaré." : `${c.vistas.length} títulos marcados como vistos: no los recomendaré.`}{" "}
                   <button type="button" onClick={c.olvidar}>
-                    Olvidarlos
+                    {c.vistas.length === 1 ? "Olvidarlo" : "Olvidarlos"}
                   </button>
                 </>
               ) : (
-                "Lo escribe una IA con los datos de la biblioteca: puede equivocarse en algún matiz."
+                "Lo escribe una IA: puede equivocarse en algún detalle."
               )}
             </p>
           </div>

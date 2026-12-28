@@ -1,9 +1,9 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type CSSProperties } from "react";
 
 import type { Ficha } from "../api";
 import type { Turno as T } from "../charla";
 import { Estrella, Hecho, Ojo, Play } from "./Iconos";
-import { duracion, fondoMovil, mini, nota } from "./util";
+import { duracion, fondoMovil, mini, nota, tono } from "./util";
 
 interface Acciones {
   vistas: string[];
@@ -12,10 +12,11 @@ interface Acciones {
   alEnviar: (mensaje: string, base?: string) => void;
 }
 
-function Meta({ f }: { f: Ficha }) {
+function Meta({ f, nombre }: { f: Ficha; nombre?: boolean }) {
   const n = nota(f.nota);
   return (
     <p className="meta">
+      {nombre ? <b>{f.titulo}</b> : null}
       {[f.tipo === "serie" ? "Serie" : null, f.anio, duracion(f), f.generos.slice(0, 2).join(" y ") || null].filter(Boolean).map((x) => (
         <span key={String(x)}>{x}</span>
       ))}
@@ -53,7 +54,8 @@ function Destacada({ f, motivo, ...a }: { f: Ficha; motivo?: string } & Acciones
             {f.logo ? <img src={f.logo} alt={f.titulo} decoding="async" /> : f.titulo}
           </button>
         </h3>
-        <Meta f={f} />
+        {/* el logotipo puede venir en otro idioma: el nombre de la biblioteca va siempre */}
+        <Meta f={f} nombre={Boolean(f.logo)} />
         {motivo ? <p className="motivo">{motivo}</p> : null}
         <div className="botones">
           <a className="boton es-lleno" href={f.enlace} target="_blank" rel="noopener">
@@ -114,6 +116,7 @@ function seguir(t: T): { texto: string; base?: string }[] {
   const p = t.plan;
   const primera = t.fichas[0];
   if (!p || !primera) return [];
+  if (p.accion === "faltan") return [];
   if (p.accion === "ficha") return [{ texto: `Más como ${primera.titulo}`, base: primera.id }];
   return [
     { texto: "Enséñame otras" },
@@ -143,8 +146,8 @@ export function Turno({ turno: t, ultimo, ocupado, carteles, alReintentar, ...a 
   const compacto = t.fichas.length > 2 && !conMotivo && t.plan?.accion === "ficha"; // una saga entera: en fila y por orden
   const [primera, ...resto] = t.fichas;
   return (
-    <section className={`turno${ultimo ? " es-ultimo" : ""}`} ref={caja} aria-busy={t.estado === "pensando" || t.estado === "escribiendo"}>
-      <h2>{t.pregunta}</h2>
+    <section className={`turno${ultimo ? " es-ultimo" : ""}`} ref={caja} style={{ "--tono": primera ? tono(primera.color) : "transparent" } as CSSProperties} aria-busy={t.estado === "pensando" || t.estado === "escribiendo"}>
+      <h2 className={t.pregunta.length > 60 ? "es-larga" : undefined}>{t.pregunta}</h2>
       {t.estado === "pensando" && !t.texto ? <Baraja carteles={carteles} /> : null}
       <div aria-live="polite" aria-atomic="false">
         {t.texto.trim() ? (
@@ -182,6 +185,7 @@ export function Turno({ turno: t, ultimo, ocupado, carteles, alReintentar, ...a 
           </>
         ) : null}
       </div>
+      {t.sinIa ? <p className="sin-ia">La IA no contesta ahora mismo. Esto lo he elegido solo con los datos de la biblioteca.</p> : null}
       {t.estado === "error" ? (
         <div className="fallo" role="alert">
           <p>{t.error}</p>

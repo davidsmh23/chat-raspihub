@@ -7,7 +7,7 @@ from typing import Any
 
 from server.services.catalog import GENEROS, Catalogo, plano
 
-ACCIONES = ("recomendar", "ficha", "contar", "charla", "fuera")
+ACCIONES = ("recomendar", "ficha", "contar", "faltan", "charla", "fuera")
 ORDENES = ("afinidad", "nota", "estreno", "antiguas", "anadido", "cortas", "largas")
 
 
@@ -193,6 +193,10 @@ def por_reglas(mensaje: str, cat: Catalogo, anterior: Plan | None = None, mostra
     if re.fullmatch(r"\W*(hola|buenas|hey|hello|hi|qu[eé] tal|buenos d[ií]as|buenas (tardes|noches)|gracias|(genial|perfecto|vale|ok)[, ]*(muchas )?(gracias)?|adi[oó]s|muchas gracias)\W*", t):
         p.accion = "charla"
         return p
+    if re.search(r"\best[aá]n? complet[ao]s?\b", t) or re.search(r"\b(falta|faltan|incomplet[ao]s?|desactualizad[ao]s?|no est[aá]n? completas?|al d[ií]a|pendientes?)\b", t) and re.search(r"\btemporadas?\b|\bseries?\b", t) and not re.search(r"cu[aá]nto falta", t):
+        p.accion, p.tipo = "faltan", "serie"
+        p.titulos = _titulos_en(mensaje, cat)[:3]
+        return p
     if mostrados and re.search(r"\bcu[aá]l(es)?\b.{0,12}\b(de )?(es[ao]s|est[ao]s|ell[ao]s|las (tres|dos|cuatro|cinco))\b|\b(la|el) (primer[ao]|segund[ao]|tercer[ao]|[uú]ltim[ao])\b.{0,20}\b(va|trata|dura|sale|es)\b", t):
         p.accion, p.titulos = "ficha", mostrados[:5]
         return p
@@ -255,10 +259,10 @@ def por_reglas(mensaje: str, cat: Catalogo, anterior: Plan | None = None, mostra
         p.orden = "estreno"
     elif re.search(r"m[aá]s antigu", t):
         p.orden = "antiguas"
-    elif re.search(r"m[aá]s cort", t):
-        p.orden, p.minutos = "cortas", [None, None]
-    elif re.search(r"m[aá]s larg", t):
-        p.orden, p.minutos = "largas", [None, None]
+    elif m := re.search(r"\b(?:la|las|el|los) (?:\w+ ){0,2}m[aá]s (cort|larg)", t):
+        p.orden, p.minutos = {"cort": "cortas", "larg": "largas"}[m[1]], [None, None]      # «la más corta» ordena…
+    elif re.search(r"m[aá]s cort", t) and p.tipo != "serie":
+        p.minutos = [None, 100]                                                             # …«más corta» solo limita
     if m := re.search(r"\b(\d{1,2}|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez)\s+(\w+\s+)?(pel[ií]|serie|t[ií]tulos|recomendacion|anime|mejor|opcion|cosas)", t):
         p.cantidad = _entero(_NUM.get(m[1], m[1]), 1, 12)
     elif re.search(r"\bcu[aá]l es (la|el)\b|\b(la|una|otra|un|el) (\w+ )?(peli|pelicula|película|serie|anime)\b.*\bmejor\b|\bla (peli|pel[ií]cula|serie) mejor\b", t):
@@ -297,7 +301,7 @@ def por_reglas(mensaje: str, cat: Catalogo, anterior: Plan | None = None, mostra
 
 def completo(mensaje: str, p: Plan, anterior: Plan | None) -> bool:
     """Si las reglas han entendido el mensaje entero («3 pelis de terror»), no hace falta preguntar al modelo."""
-    if p.accion == "charla" or p.accion == "ficha" and re.search(r"\bcu[aá]l", mensaje.lower()):
+    if p.accion in ("charla", "faltan") or p.accion == "contar" and not p.busca or p.accion == "ficha" and re.search(r"\bcu[aá]l", mensaje.lower()):
         return True
     if anterior and re.search(r"\b(otr[ao]s?|m[aá]s|es[ao]s?|menos|ahora|mejor|pero|tambi[eé]n|cu[aá]l|y)\b", mensaje.lower()):
         return False
@@ -321,7 +325,10 @@ def combinar(modelo: Plan, reglas: Plan, anterior: Plan | None = None, mensaje: 
     for c in ("temporadas_max", "episodios_max", "edad_max", "cantidad"):
         if getattr(p, c) is None or c == "cantidad" and reglas.cantidad:
             setattr(p, c, getattr(reglas, c))
-    p.orden = reglas.orden if reglas.orden != "afinidad" else p.orden
+    if reglas.orden != "afinidad":
+        p.orden = reglas.orden
+    elif p.orden in ("cortas", "largas"):                     # sin «la más…» delante, es un límite, no un orden
+        p.orden = "afinidad"
     p.paises = p.paises or reglas.paises
     p.personas, p.temas = p.personas or reglas.personas, list(dict.fromkeys([*p.temas, *reglas.temas]))
     p.sin_titulos = list(dict.fromkeys([*p.sin_titulos, *reglas.sin_titulos]))

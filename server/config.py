@@ -27,6 +27,8 @@ class Settings:
     jellyfin_api_key: str
     jellyfin_user_id: str
     refresh_seconds: int
+    # TMDB: solo para saber qué temporadas faltan (opcional)
+    tmdb_api_key: str
     # Workers AI: planificador (entiende), redactor (responde) y vectores (busca por significado)
     cf_account_id: str
     cf_token: str
@@ -51,10 +53,11 @@ class Settings:
             jellyfin_api_key=_txt("JELLYFIN_API_KEY"),
             jellyfin_user_id=_txt("JELLYFIN_USER_ID"),
             refresh_seconds=int(_num("CACHE_REFRESH_INTERVAL_SECONDS", 3600)),
+            tmdb_api_key=_txt("TMDB_API_KEY"),
             cf_account_id=_txt("CF_ACCOUNT_ID"),
             cf_token=_txt("CF_WORKERS_AI_TOKEN"),
-            planner_models=lista(_txt("PLANNER_MODELS", "@cf/google/gemma-4-26b-a4b-it")),
-            writer_models=lista(_txt("WRITER_MODELS", "@cf/google/gemma-4-26b-a4b-it")),
+            planner_models=lista(_txt("PLANNER_MODELS", "@cf/google/gemma-4-26b-a4b-it,@cf/meta/llama-3.1-8b-instruct-fp8-fast")),
+            writer_models=lista(_txt("WRITER_MODELS", "@cf/google/gemma-4-26b-a4b-it,@cf/aisingapore/gemma-sea-lion-v4-27b-it,@cf/openai/gpt-oss-20b")),
             embed_model=_txt("EMBED_MODEL", "@cf/baai/bge-m3"),
             daily_neurons=_num("DAILY_NEURONS", 6000),
             per_minute=int(_num("LIMIT_PER_MINUTE", 12)),

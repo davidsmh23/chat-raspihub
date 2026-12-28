@@ -24,7 +24,7 @@ Claves (pon solo las que hagan falta):
 "parecido_a": títulos que da como ejemplo de lo que le gusta (con "recomendar")
 "sin_titulos": títulos o sagas que NO quiere («que no sea Dune», «ya he visto Harry Potter»)
 "busca": de 6 a 12 palabras clave en español e inglés sobre tema, trama y tono (p. ej. "bucle temporal time loop repetir el día"). Si describe una película sin decir el nombre, sus claves y, si sabes cuál es, ponla en "titulos" con accion "ficha"
-"orden": "nota" (los mejores) | "estreno" (más recientes) | "antiguas" | "anadido" (últimos en llegar a la biblioteca) | "cortas" | "largas" — solo si lo pide
+"orden": "nota" (los mejores) | "estreno" (más recientes) | "antiguas" | "anadido" (últimos en llegar a la biblioteca) | "cortas" | "largas" (la más corta, la más larga) — solo si lo pide
 "cantidad": solo si dice un número o pide una sola
 Si solo pide «algo que ver», sin más pistas, deja el filtro vacío: {"accion": "recomendar"}. No arrastres nada de los ejemplos.
 
@@ -62,6 +62,8 @@ def leer(texto: str) -> Plan | None:
         except ValueError:
             i += 1
             continue
+        if isinstance(d, dict) and len(d) == 1 and (suelta := next(iter(d))) in ("charla", "fuera"):       # {"fuera": true}
+            d = {"accion": suelta}
         if isinstance(d, dict) and d.keys() & {"accion", "generos", "busca", "titulos"}:
             plan = sanear(d)
         i += largo

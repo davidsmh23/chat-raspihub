@@ -126,6 +126,8 @@ class Buscador:
             it = self.titulo(t)
             ids_ref |= {i.id for i in self.nombrados(t)} | ({i.id for i in self.saga(it)} | {it.id} if it else set())
         base = [i for i in self.cat.items if i.id not in ids_ref]
+        if p.parecido_a and pide.minutos == [None, 100] and (largos := [i.minutos for i in refs if i.minutos and i.tipo == "pelicula"]):
+            pide = replace(pide, minutos=[None, max(100, min(150, min(largos) * 3 // 4))])      # «como esa pero más corta»: respecto a esa
         filtros = self._filtros(pide, quien)
         cumplen = [i for i in base if all(f(i) for _, f in filtros)]
         r.total = len(cumplen)
@@ -157,7 +159,7 @@ class Buscador:
                 q = [x / m for x in v]
             except Exception:                                # noqa: BLE001 — sin vectores quedan las palabras
                 q = None
-        palabras = {w for w in plano(consulta).split() if len(w) > 2}
+        palabras = {w[:-1] if w.endswith("s") and len(w) > 4 else w for w in plano(consulta).split() if len(w) > 2}
         cos_q = {i.id: sumprod(q, i.vector) for i in items if i.vector is not None} if q else {}
         lo, hi = (min(cos_q.values()), max(cos_q.values())) if cos_q else (0, 1)
         salida = {}

@@ -7,6 +7,8 @@ import threading
 import time
 from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from datetime import datetime, timezone
+from queue import Empty, Queue
+from threading import Event
 from typing import Any, Callable, Iterator
 
 import requests
@@ -26,13 +28,20 @@ class SinModelo(Exception):
     """No hay ningún modelo que pueda contestar ahora."""
 
 
+class Cortado(Exception):
+    """El modelo se ha quedado a medias."""
+
+
+_FIN = object()
+
+
 class Modelos:
     def __init__(self, s: Settings):
         self.s = s
         self._red = requests.Session()
         self._red.mount("https://", requests.adapters.HTTPAdapter(pool_connections=4, pool_maxsize=16))
         self._cerrojo = threading.Lock()
-        self._hilos = ThreadPoolExecutor(8, "modelos")
+        self._hilos = ThreadPoolExecutor(16, "modelos")
         self._gasto = s.data_dir / "gasto.json"
         self._dia, self._neuronas = self._hoy(), 0.0
         self._castigo: dict[str, float] = {}                 # modelo -> no usar hasta
@@ -82,7 +91,7 @@ class Modelos:
         self.ultimo_error = f"{quien}: {r.status_code if r is not None else type(e).__name__}"
         # sin cupo o sin permiso no tiene sentido insistir con los demás modelos; lo demás se aparta un rato
         agotado = r is not None and (r.status_code in (401, 403) or (r.status_code == 429 and "daily" in r.text.lower()))
-        self._castigo["*" if agotado else quien] = time.time() + (900 if agotado else 45)
+        self._castigo["*" if agotado else quien] = time.time() + (900 if agotado else 40)
         log.warning("Modelo %s: %s", self.ultimo_error, (r.text[:200] if r is not None else str(e)[:200]).replace("\n", " "))
 
     def vectorizar(self, textos: list[str], espera: float = 60) -> list[list[float]]:
@@ -113,7 +122,7 @@ class Modelos:
 
     def preguntar(self, modelos: tuple[str, ...], mensajes: list[dict[str, str]], valido: Callable[[str], Any], maximo: int = 300, temperatura: float = 0.1) -> Any:
         """Respuesta entera, para el planificador. Si el primero tarda más de lo normal se pregunta también al siguiente y gana el que antes conteste algo válido."""
-        cola = [m for m in modelos if self._castigo.get(m, 0) < time.time()]
+        cola = self._disponibles(modelos)
         marcha: set[Future] = set()
         while self.nube and (cola or marcha):
             if cola:
@@ -126,35 +135,76 @@ class Modelos:
                 break
         raise SinModelo
 
-    def redactar(self, modelos: tuple[str, ...], mensajes: list[dict[str, str]], maximo: int = 700, temperatura: float = 0.5) -> Iterator[str]:
-        """Respuesta a trozos. Si un modelo falla antes de decir nada, se prueba con el siguiente."""
-        for m in modelos:
-            if not self.nube:
-                break
-            if self._castigo.get(m, 0) > time.time():
-                continue
-            dicho = False
-            try:
-                with self._red.post(self._url("chat/completions"), headers=self._cab, stream=True, timeout=(4, 6),
-                                    json={"model": m, "messages": mensajes, "max_tokens": maximo, "temperature": temperatura, "stream": True, "stream_options": {"include_usage": True}, **self._extra(m)}) as r:
-                    if not r.ok:
-                        self._fallo(m, r)
+    def _disponibles(self, modelos: tuple[str, ...]) -> list[str]:
+        """Los que acaban de fallar, al final: apartarlos a todos sería quedarse sin nadie."""
+        return sorted(modelos, key=lambda m: self._castigo.get(m, 0) > time.time())
+
+    def _dictar(self, m: str, mensajes: list[dict[str, str]], maximo: int, temperatura: float, buzon: Queue, sobra: Event) -> None:
+        try:
+            with self._red.post(self._url("chat/completions"), headers=self._cab, stream=True, timeout=(4, 7),
+                                json={"model": m, "messages": mensajes, "max_tokens": maximo, "temperature": temperatura, "stream": True, "stream_options": {"include_usage": True}, **self._extra(m)}) as r:
+                if not r.ok:
+                    self._fallo(m, r)
+                    return
+                r.encoding = "utf-8"
+                for linea in r.iter_lines(decode_unicode=True):
+                    if sobra.is_set():
+                        return
+                    if not linea or not linea.startswith("data:"):
                         continue
-                    r.encoding = "utf-8"
-                    for linea in r.iter_lines(decode_unicode=True):
-                        if not linea or not linea.startswith("data:") or linea.endswith("[DONE]"):
-                            continue
-                        d = json.loads(linea[5:])
-                        if n := (d.get("usage") or {}).get("neurons"):
-                            self._apuntar(n)
-                        if trozo := ((d.get("choices") or [{}])[0].get("delta") or {}).get("content"):
-                            dicho = True
-                            yield str(trozo)                 # algunos modelos mandan los números sueltos como números
-            except (requests.RequestException, ValueError) as e:
-                self._fallo(m, None, e)
-            if dicho:
-                return
-        raise SinModelo
+                    if linea.endswith("[DONE]"):
+                        buzon.put((m, _FIN))
+                        return
+                    d = json.loads(linea[5:])
+                    if n := (d.get("usage") or {}).get("neurons"):
+                        self._apuntar(n)
+                    if (trozo := ((d.get("choices") or [{}])[0].get("delta") or {}).get("content")) not in (None, ""):
+                        buzon.put((m, str(trozo)))           # algunos modelos mandan los números sueltos como números
+        except (requests.RequestException, ValueError) as e:
+            self._fallo(m, None, e)
+        finally:
+            buzon.put((m, None))
+
+    def redactar(self, modelos: tuple[str, ...], mensajes: list[dict[str, str]], maximo: int = 700, temperatura: float = 0.5, paciencia: float = 2.5) -> Iterator[str]:
+        """Respuesta a trozos. Si el primero no ha empezado a hablar en `paciencia` segundos, se llama también al siguiente y escribe el que antes arranque."""
+        cola, buzon, quien = self._disponibles(modelos), Queue(), None
+        vivos: set[str] = set()
+        sobra: dict[str, Event] = {}
+        try:
+            while True:
+                if quien is None and cola and self.nube and (not vivos or buzon.empty()):
+                    m = cola.pop(0)
+                    sobra[m] = Event()
+                    self._hilos.submit(self._dictar, m, mensajes, maximo, temperatura, buzon, sobra[m])
+                    vivos.add(m)
+                if not vivos:
+                    raise SinModelo
+                try:
+                    m, trozo = buzon.get(timeout=paciencia if quien is None and cola else 8)
+                except Empty:
+                    if quien is None and cola:
+                        continue
+                    raise Cortado if quien else SinModelo from None
+                if quien not in (None, m):
+                    continue
+                if trozo is None:                            # se ha caído sin llegar al final
+                    vivos.discard(m)
+                    if quien:
+                        raise Cortado
+                elif trozo is _FIN:
+                    if quien:
+                        return
+                    vivos.discard(m)                         # ha acabado sin decir nada
+                else:
+                    if quien is None:
+                        quien = m
+                        for otro, e in sobra.items():
+                            if otro != m:
+                                e.set()
+                    yield trozo
+        finally:
+            for e in sobra.values():
+                e.set()
 
     @staticmethod
     def _extra(modelo: str) -> dict[str, Any]:

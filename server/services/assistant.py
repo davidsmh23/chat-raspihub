@@ -9,9 +9,10 @@ from typing import Any, Iterator
 from server.config import Settings
 from server.services import planner, writer
 from server.services.catalog import Catalogo, Item
-from server.services.llm import Modelos, SinModelo
+from server.services.llm import Cortado, Modelos, SinModelo
 from server.services.plan import Plan, combinar, completo, por_reglas, sanear
 from server.services.search import Buscador, Resultado
+from server.services.seasons import Temporadas
 
 log = logging.getLogger(__name__)
 
@@ -21,16 +22,18 @@ FUERA = "De eso no sé: lo mío es ayudarte a elegir qué ver de la biblioteca. 
 
 
 class Asistente:
-    def __init__(self, s: Settings, cat: Catalogo, modelos: Modelos):
-        self.s, self.cat, self.ia = s, cat, modelos
+    def __init__(self, s: Settings, cat: Catalogo, modelos: Modelos, temporadas: Temporadas | None = None):
+        self.s, self.cat, self.ia, self.temporadas = s, cat, modelos, temporadas
         self.buscador = Buscador(cat, modelos.vector_rapido)
 
     def entender(self, mensaje: str, historial: list[dict[str, Any]], anterior: Plan | None) -> tuple[Plan, str]:
-        reglas = por_reglas(mensaje, self.cat, anterior, next((h["titulos"] for h in reversed(historial) if h.get("titulos")), None))
+        ultimos = next((h["titulos"] for h in reversed(historial) if h.get("titulos")), None)
+        reglas = por_reglas(mensaje, self.cat, anterior, ultimos)
         if completo(mensaje, reglas, anterior):
             return reglas, "reglas"
         try:
             p = self.ia.preguntar(self.s.planner_models, planner.mensajes(mensaje, historial, anterior), planner.leer)
+            p.sin_titulos = [x for x in p.sin_titulos if x not in (ultimos or [])]      # lo ya enseñado se aparta solo
             return combinar(p, reglas, anterior, mensaje), "modelo"
         except SinModelo:
             pass
@@ -61,6 +64,8 @@ class Asistente:
             yield {"tipo": "texto", "texto": DE_NADA if "racias" in mensaje else HOLA}
         elif p.accion == "fuera":
             yield {"tipo": "texto", "texto": FUERA}
+        elif p.accion == "faltan":
+            yield from self._faltan(p)
         elif p.accion == "contar":
             yield {"tipo": "texto", "texto": writer.contar(p, self._cumplen(p))}
         elif not r.items:
@@ -75,24 +80,48 @@ class Asistente:
         filtros = self.buscador._filtros(p, grupos)
         return [i for i in self.cat.items if all(f(i) for _, f in filtros)]
 
+    def _faltan(self, p: Plan) -> Iterator[dict[str, Any]]:
+        if not self.temporadas or not self.temporadas.lista:
+            yield {"tipo": "texto", "texto": "Todavía no he podido comparar las temporadas con las que se han emitido. Prueba dentro de un rato."}
+            return
+        huecos = self.temporadas.resumen()
+        if p.titulos:
+            quiere = {i.id for x in p.titulos if (i := self.buscador.titulo(x, "serie"))}
+            huecos = [h for h in huecos if h["item"].id in quiere]
+            yield {"tipo": "texto", "texto": "Le falta algo:" if huecos else f"{' y '.join(p.titulos)}: no le falta ninguna temporada emitida."}
+        else:
+            n = len(huecos)
+            yield {"tipo": "texto", "texto": f"A {n} {'serie' if n == 1 else 'series'} le{'' if n == 1 else 's'} falta alguna temporada ya emitida{'.' if n < 2 or n > 9 else ':'}" if n else "Ninguna: todas las series tienen todas las temporadas que se han emitido."}
+            if huecos[9:]:
+                yield {"tipo": "texto", "texto": "\nAdemás de las de abajo: " + "; ".join(f"{h['item'].titulo} ({h['nums'][0]}{'' if len(h['nums']) == 1 else f' a {h['nums'][-1]}' if len(h['nums']) > 3 else ' y ' + str(h['nums'][-1]) if len(h['nums']) == 2 else ', ' + ' y '.join(map(str, h['nums'][1:]))})" for h in huecos[9:]) + "."}
+        for h in huecos[:9]:
+            yield self._ficha(h["item"])
+            yield {"tipo": "motivo", "id": h["item"].id, "texto": h["texto"]}
+
     def _elegir(self, mensaje: str, historial: list[dict[str, Any]], p: Plan, r: Resultado) -> Iterator[dict[str, Any]]:
         ficha = p.accion == "ficha" and not r.faltan
         if ficha and len(r.items) == 1:                       # pregunta por un título concreto: su ficha va seguro
             yield self._ficha(r.items[0])
         maximo = 0 if ficha and len(r.items) == 1 else 9 if ficha else min(p.cantidad or (3 if r.faltan else 4), len(r.items))
-        lector = writer.Lector(r.items[:12] if maximo else [], maximo, seguido=ficha)
-        try:
-            for trozo in self.ia.redactar(self.s.writer_models, writer.mensajes(mensaje, historial, p, r)):
-                yield from map(self._evento, lector(trozo))
-            yield from map(self._evento, lector.fin())
-            if not maximo or lector.usados:
-                return "nube"
-        except SinModelo:
-            pass
-        if maximo and not lector.usados:
+        textos = writer.mensajes(mensaje, historial, p, r)
+        for _ in range(2):                                    # si se corta a medias, se empieza otra vez con el suplente
+            lector = writer.Lector(r.items[:12] if maximo else [], maximo, seguido=ficha)
+            try:
+                for trozo in self.ia.redactar(self.s.writer_models, textos):
+                    yield from map(self._evento, lector(trozo))
+                yield from map(self._evento, lector.fin())
+                if not maximo or lector.usados:
+                    return "nube"
+            except Cortado:
+                pass
+            except SinModelo:
+                break
             yield {"tipo": "borrar"}                          # lo que hubiera dicho a medias no vale
+            if ficha and maximo == 0:
+                yield self._ficha(r.items[0])
+        log.warning("Contestado sin IA (%s)", self.ia.ultimo_error or "cupo del día agotado")
         yield from self._sin_modelo(p, r, ficha, maximo)
-        return "reglas"
+        return "sin-ia"
 
     def _sin_modelo(self, p: Plan, r: Resultado, ficha: bool, maximo: int) -> Iterator[dict[str, Any]]:
         """Sin ningún modelo también se contesta: con los datos de la ficha."""

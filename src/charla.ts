@@ -11,6 +11,7 @@ export interface Turno {
   motivos: Record<string, string>;
   plan: Plan | null;
   total: number;
+  sinIa?: boolean;
   estado: "pensando" | "escribiendo" | "listo" | "error";
   error?: string;
 }
@@ -47,6 +48,8 @@ function aplicar(t: Turno, e: Evento): Turno {
       return { ...t, motivos: { ...t.motivos, [e.id]: (t.motivos[e.id] ?? "") + e.texto } };
     case "borrar":
       return { ...t, texto: "", fichas: [], motivos: {}, estado: "pensando" };
+    case "fin":
+      return { ...t, sinIa: e.motor === "sin-ia" };
     default:
       return t;
   }

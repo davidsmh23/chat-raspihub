@@ -28,12 +28,14 @@ def health():
 def inicio():
     """Lo que necesita la portada: cuántas hay y unos cuantos carteles buenos, distintos cada vez."""
     cat = _x("catalogo")
+    if not cat.items:
+        return jsonify({"error": "La biblioteca se está cargando."}), 503, {"Cache-Control": "no-store"}
     con = [i for i in cat.items if "cartel" in i.imagenes and (i.edad is None or i.edad < 18)]
-    mejores = sorted(con, key=lambda i: -(i.nota or 0))[:140]
+    mejores = sorted(con, key=lambda i: -(i.nota or 0))[:180]
     nuevas = sorted(con, key=lambda i: i.anadido, reverse=True)[:6]
     r = jsonify({
         "peliculas": sum(i.tipo == "pelicula" for i in cat.items), "series": sum(i.tipo == "serie" for i in cat.items),
-        "carteles": [cat.ficha(i) for i in random.sample(mejores, min(18, len(mejores)))], "nuevas": [cat.ficha(i) for i in nuevas], "ia": _x("modelos").nube,
+        "carteles": [cat.ficha(i) for i in random.sample(mejores, min(40, len(mejores)))], "nuevas": [cat.ficha(i) for i in nuevas], "ia": _x("modelos").nube,
     })
     r.headers["Cache-Control"] = "public, max-age=300"
     return r

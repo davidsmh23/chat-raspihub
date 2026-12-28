@@ -28,7 +28,8 @@ function Cinta({ fichas, alReves, alAbrir }: { fichas: Ficha[]; alReves?: boolea
 
 export function Portada({ datos, alEnviar, alAbrir }: Props) {
   const sugerencias = useMemo(() => ideas(), []);
-  const mitad = Math.ceil((datos?.carteles.length ?? 0) / 2);
+  // las justas para llenar cada cinta sin que se vea el final ni se repitan: más en una pantalla ancha, menos en el móvil
+  const porCinta = useMemo(() => Math.max(7, Math.ceil((window.innerWidth * 1.16) / (window.innerWidth > 640 ? 166 : 134)) + 1), []);
   return (
     <main className="portada">
       <div className="malla" aria-hidden="true">
@@ -66,8 +67,8 @@ export function Portada({ datos, alEnviar, alAbrir }: Props) {
       <section className={`mural${datos?.carteles.length ? " es-listo" : ""}`} aria-label="Algunos títulos de la biblioteca">
         {datos?.carteles.length ? (
           <div className="mural-plano">
-            <Cinta fichas={datos.carteles.slice(0, mitad)} alAbrir={alAbrir} />
-            <Cinta fichas={datos.carteles.slice(mitad)} alReves alAbrir={alAbrir} />
+            <Cinta fichas={datos.carteles.slice(0, porCinta)} alAbrir={alAbrir} />
+            <Cinta fichas={datos.carteles.slice(porCinta, porCinta * 2)} alReves alAbrir={alAbrir} />
           </div>
         ) : null}
       </section>

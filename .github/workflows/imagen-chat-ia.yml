@@ -5,7 +5,7 @@ name: "Imagen chat-ia (ARM64 -> GHCR)"
 on:
   push:
     branches: [main]
-    paths: ["dockerfile", "requirements.txt", "package*.json", "*.py", "*.ts", "index.html", "server/**", "src/**", "public/**", ".github/workflows/imagen-chat-ia.yml"]
+    paths: ["dockerfile", ".dockerignore", "requirements.txt", "package*.json", "tsconfig.json", "*.py", "*.ts", "index.html", "server/**", "tests/**", "src/**", "public/**", ".github/workflows/imagen-chat-ia.yml"]
   schedule:
     - cron: "23 3 3 * *"
   workflow_dispatch:

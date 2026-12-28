@@ -12,6 +12,7 @@ from server.services.assistant import Asistente
 from server.services.catalog import Catalogo
 from server.services.limits import Freno
 from server.services.llm import Modelos
+from server.services.seasons import Temporadas
 
 CSP = "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; connect-src 'self'; font-src 'self'; frame-ancestors 'self'; base-uri 'none'; form-action 'none'"
 
@@ -26,8 +27,10 @@ def create_app() -> Flask:
 
     modelos = Modelos(s)
     catalogo = Catalogo(s, modelos.vectorizar if s.cf_token else None)
-    app.extensions |= {"catalogo": catalogo, "modelos": modelos, "asistente": Asistente(s, catalogo, modelos), "freno": Freno(s.per_minute, s.per_day)}
+    temporadas = Temporadas(s, catalogo)
+    app.extensions |= {"catalogo": catalogo, "modelos": modelos, "asistente": Asistente(s, catalogo, modelos, temporadas), "freno": Freno(s.per_minute, s.per_day)}
     catalogo.vigilar()
+    temporadas.vigilar()
     app.register_blueprint(api, url_prefix="/api")
 
     @app.get("/img/<clase>/<item_id>-<etiqueta>.webp")

@@ -56,7 +56,7 @@ export function Escribir({ ocupado, grande, alEnviar, alParar }: Props) {
         maxLength={600}
         enterKeyHint="send"
         value={texto}
-        placeholder={grande ? "Algo tenso, que no pase de dos horas…" : "Sigue contándome"}
+        placeholder={grande ? "Algo tenso y cortito…" : "Sigue contándome"}
         onChange={(e) => setTexto(e.target.value)}
         onKeyDown={tecla}
       />
