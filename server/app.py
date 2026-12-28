@@ -14,7 +14,8 @@ from server.services.limits import Freno
 from server.services.llm import Modelos
 from server.services.seasons import Temporadas
 
-CSP = "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; connect-src 'self'; font-src 'self'; frame-ancestors 'self'; base-uri 'none'; form-action 'none'"
+# cloudflareinsights: la analítica sin cookies que Cloudflare añade a la página
+CSP = "default-src 'self'; script-src 'self' https://static.cloudflareinsights.com; img-src 'self' data:; style-src 'self' 'unsafe-inline'; connect-src 'self' https://cloudflareinsights.com; font-src 'self'; frame-ancestors 'self'; base-uri 'none'; form-action 'none'"
 
 
 def create_app() -> Flask:

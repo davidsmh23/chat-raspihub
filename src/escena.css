@@ -104,7 +104,7 @@ a { color: inherit; text-decoration: none; }
 .turno { position: relative; padding-bottom: 64px; }
 .turno::before { content: ""; position: absolute; z-index: -1; left: 50%; top: -160px; width: 100vw; height: 900px; margin-left: -50vw; background: radial-gradient(60% 50% at 26% 34%, var(--tono), transparent); opacity: .3; pointer-events: none; }   /* la luz de la escena la pone la elegida */
 .turno.es-ultimo { flex: 1; min-height: calc(100svh - var(--barra) - 150px); padding-bottom: 40px; }   /* deja sitio para que la pregunta suba arriba del todo */
-.turno h2 { max-width: 20ch; font-size: clamp(32px, 5.4vw, 60px); font-weight: 800; line-height: 1.04; letter-spacing: -.045em; text-wrap: balance; overflow-wrap: anywhere; animation: sube .7s var(--suelta) both; }
+.turno h2 { font-size: clamp(32px, 5.4vw, 56px); font-weight: 800; line-height: 1.04; letter-spacing: -.045em; text-wrap: balance; overflow-wrap: anywhere; animation: sube .7s var(--suelta) both; }
 .turno h2.es-larga { max-width: 34ch; font-size: clamp(23px, 3vw, 34px); line-height: 1.18; letter-spacing: -.03em; }
 .turno:not(.es-ultimo) h2 { color: var(--dim); }
 .respuesta { max-width: 44em; margin-top: 18px; display: grid; gap: 10px; font-size: clamp(18px, 1.8vw, 21px); line-height: 1.5; color: var(--suave); font-weight: 500; letter-spacing: -.01em; }
@@ -122,7 +122,7 @@ a { color: inherit; text-decoration: none; }
 }
 
 /* ---------- la elegida ---------- */
-.destacada { position: relative; display: flex; align-items: flex-end; min-height: clamp(400px, 52vw, 520px); margin-top: 28px; border-radius: 30px; overflow: hidden; background: var(--solida); isolation: isolate; animation: sube .8s var(--suelta) both; }
+.destacada { position: relative; display: flex; align-items: flex-end; min-height: clamp(400px, 34vw, 460px); margin-top: 24px; border-radius: 30px; overflow: hidden; background: var(--solida); isolation: isolate; animation: sube .8s var(--suelta) both; }
 .destacada-fondo { position: absolute; inset: 0; z-index: -2; width: 100%; height: 100%; object-fit: cover; object-position: 50% 20%; }
 .destacada::after { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(to top, rgba(18, 12, 22, .96) 4%, rgba(18, 12, 22, .74) 38%, rgba(18, 12, 22, .12) 74%, transparent), linear-gradient(to right, rgba(18, 12, 22, .62), transparent 62%); pointer-events: none; }
 .destacada::before { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .11); pointer-events: none; }
