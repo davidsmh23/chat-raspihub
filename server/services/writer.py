@@ -41,7 +41,7 @@ def _dato(n: int, i: Item, detalle: bool = False, temas: str = "") -> str:
     cab = f"[{n}] {i.titulo} ({i.anio or 's. f.'}) · {'película' if i.tipo == 'pelicula' else 'serie'} · {dur} · {', '.join(GENEROS[g] for g in i.generos)}"
     extra = [f"nota {i.nota}" if i.nota else "", f"+{i.edad}" if i.edad else "", "de " + ", ".join(i.direccion[:2]) if i.direccion else "", "con " + ", ".join(f"{a} ({q})" if q and detalle else a for a, q in i.reparto[:8 if detalle else 3]) if i.reparto and (detalle or not i.anime) else ""]
     etiquetas = sorted(i.etiquetas, key=lambda e: not (temas and re.search(temas, e)))     # primero las del tema que se pide
-    return f"{cab} · {' · '.join(x for x in extra if x)}\n{i.sinopsis[:700 if detalle else 280]}\nEtiquetas: {', '.join(etiquetas[:14])}"
+    return f"{cab} · {' · '.join(x for x in extra if x)}\n{i.sinopsis[:700 if detalle else 230]}\nEtiquetas: {', '.join(etiquetas[:14 if detalle else 10])}"
 
 
 _FILTRO = {"genero": "el género", "genero2": "el segundo género", "pais": "el país", "anios": "los años", "duracion": "la duración", "largo": "que sea corta", "persona": "la persona", "tema": "el tema"}
@@ -76,7 +76,7 @@ def mensajes(mensaje: str, historial: list[dict[str, Any]], p: Plan, r: Resultad
             m.append({"role": h["rol"], "content": h["texto"][:300]})
     ficha = p.accion == "ficha" and not r.faltan
     temas = "|".join(TEMAS[k][1] for k in p.temas)
-    datos = "\n\n".join(_dato(k, i, ficha and k <= 3, temas) for k, i in enumerate(r.items[:12], 1))
+    datos = "\n\n".join(_dato(k, i, ficha and k <= 3, temas) for k, i in enumerate(r.items[:10], 1))
     if ficha:
         orden = CONTESTAR_VARIOS if len(r.items) > 1 else CONTESTAR
     else:

@@ -45,6 +45,7 @@ class Modelos:
         self._gasto = s.data_dir / "gasto.json"
         self._dia, self._neuronas = self._hoy(), 0.0
         self._castigo: dict[str, float] = {}                 # modelo -> no usar hasta
+        self._seguidos: dict[str, int] = {}                  # fallos seguidos de cada modelo
         self.ultimo_error: str | None = None
         try:
             d = json.loads(self._gasto.read_text())
@@ -91,7 +92,10 @@ class Modelos:
         self.ultimo_error = f"{quien}: {r.status_code if r is not None else type(e).__name__}"
         # sin cupo o sin permiso no tiene sentido insistir con los demás modelos; lo demás se aparta un rato
         agotado = r is not None and (r.status_code in (401, 403) or (r.status_code == 429 and "daily" in r.text.lower()))
-        self._castigo["*" if agotado else quien] = time.time() + (900 if agotado else 40)
+        self._seguidos[quien] = self._seguidos.get(quien, 0) + 1
+        # Un tropiezo suelto no cuenta: ya está el suplente en paralelo, y es bastante más caro. A la segunda seguida, se aparta un rato
+        if agotado or self._seguidos[quien] > 1:
+            self._castigo["*" if agotado else quien] = time.time() + (900 if agotado else 40)
         log.warning("Modelo %s: %s", self.ultimo_error, (r.text[:200] if r is not None else str(e)[:200]).replace("\n", " "))
 
     def vectorizar(self, textos: list[str], espera: float = 60) -> list[list[float]]:
@@ -113,6 +117,7 @@ class Modelos:
             r = self._red.post(self._url("chat/completions"), headers=self._cab, timeout=(4, espera),
                                json={"model": m, "messages": mensajes, "max_tokens": maximo, "temperature": temperatura, **self._extra(m)})
             if r.ok:
+                self._seguidos[m] = 0
                 self._apuntar(float(r.headers.get("cf-ai-neurons") or 0))
                 return str(r.json()["choices"][0]["message"].get("content") or "").strip() or None
             self._fallo(m, r)
@@ -148,11 +153,13 @@ class Modelos:
                     return
                 r.encoding = "utf-8"
                 for linea in r.iter_lines(decode_unicode=True):
-                    if sobra.is_set():
+                    if sobra.is_set():                        # ha perdido la carrera: lo leído ya está cobrado aunque se corte aquí
+                        self._apuntar(sum(len(x["content"]) for x in mensajes) / 3.6 * (0.03 if "sea-lion" in m or "120b" in m else 0.018 if "gpt-oss" in m else 0.009))
                         return
                     if not linea or not linea.startswith("data:"):
                         continue
                     if linea.endswith("[DONE]"):
+                        self._seguidos[m] = 0
                         buzon.put((m, _FIN))
                         return
                     d = json.loads(linea[5:])

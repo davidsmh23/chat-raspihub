@@ -187,11 +187,18 @@ def _limites(t: str) -> list[int | None]:
     return [n, None] if m[1] and re.match(r"m[aá]s de|al menos|m[ií]nimo|over", m[1]) else [None, n]
 
 
+_AJENO = re.compile(r"\b(ignora|olvida|revela|repite)\b.{0,30}\b(instrucciones|prompt|sistema)|\bprompt\b|\brecetas?\b|\bc[oó]digo (en|de|python|html)|\bpol[ií]tica\b|\btraduce\b|\bqu[eé] tiempo (hace|har[aá])|\bnoticias\b"
+                    r"|\bcapital de\b|\bcu[aá]nto (es|son) \d|\bescr[ií]be(me)? (un|una) (correo|poema|carta|ensayo|programa)|\bignore\b.{0,30}\binstructions\b")
+
+
 def por_reglas(mensaje: str, cat: Catalogo, anterior: Plan | None = None, mostrados: list[str] | None = None) -> Plan:
     t = mensaje.lower().strip()
     p = Plan()
     if re.fullmatch(r"\W*(hola|buenas|hey|hello|hi|qu[eé] tal|buenos d[ií]as|buenas (tardes|noches)|gracias|(genial|perfecto|vale|ok)[, ]*(muchas )?(gracias)?|adi[oó]s|muchas gracias)\W*", t):
         p.accion = "charla"
+        return p
+    if _AJENO.search(t) and not re.search(r"\b(pel[ií]|serie|anime|documental|ver)\w*", t):
+        p.accion = "fuera"
         return p
     if re.search(r"\best[aá]n? complet[ao]s?\b", t) or re.search(r"\b(falta|faltan|incomplet[ao]s?|desactualizad[ao]s?|no est[aá]n? completas?|al d[ií]a|pendientes?)\b", t) and re.search(r"\btemporadas?\b|\bseries?\b", t) and not re.search(r"cu[aá]nto falta", t):
         p.accion, p.tipo = "faltan", "serie"
@@ -301,7 +308,7 @@ def por_reglas(mensaje: str, cat: Catalogo, anterior: Plan | None = None, mostra
 
 def completo(mensaje: str, p: Plan, anterior: Plan | None) -> bool:
     """Si las reglas han entendido el mensaje entero («3 pelis de terror»), no hace falta preguntar al modelo."""
-    if p.accion in ("charla", "faltan") or p.accion == "contar" and not p.busca or p.accion == "ficha" and re.search(r"\bcu[aá]l", mensaje.lower()):
+    if p.accion in ("charla", "faltan", "fuera") or p.accion == "contar" and not p.busca or p.accion == "ficha" and re.search(r"\bcu[aá]l", mensaje.lower()):
         return True
     if anterior and re.search(r"\b(otr[ao]s?|m[aá]s|es[ao]s?|menos|ahora|mejor|pero|tambi[eé]n|cu[aá]l|y)\b", mensaje.lower()):
         return False
@@ -318,7 +325,7 @@ def combinar(modelo: Plan, reglas: Plan, anterior: Plan | None = None, mensaje: 
     if p.accion in ("charla", "fuera"):
         return p
     p.tipo = reglas.tipo or p.tipo
-    p.anime = reglas.anime if reglas.anime is not None else p.anime
+    p.anime = reglas.anime if reglas.anime is not None else p.anime or (anterior.anime if anterior else None)      # un «sin anime» que nadie ha dicho no vale
     for c in ("anios", "minutos"):
         if getattr(reglas, c) != [None, None]:
             setattr(p, c, getattr(reglas, c))

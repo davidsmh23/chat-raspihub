@@ -105,7 +105,7 @@ class Asistente:
         maximo = 0 if ficha and len(r.items) == 1 else 9 if ficha else min(p.cantidad or (3 if r.faltan else 4), len(r.items))
         textos = writer.mensajes(mensaje, historial, p, r)
         for _ in range(2):                                    # si se corta a medias, se empieza otra vez con el suplente
-            lector = writer.Lector(r.items[:12] if maximo else [], maximo, seguido=ficha)
+            lector = writer.Lector(r.items[:10] if maximo else [], maximo, seguido=ficha)
             try:
                 for trozo in self.ia.redactar(self.s.writer_models, textos):
                     yield from map(self._evento, lector(trozo))

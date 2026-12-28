@@ -55,6 +55,13 @@ class Prueba(unittest.TestCase):
     def test_vacio_pasa_al_siguiente(self):
         self.assertEqual(self.pide(self.monta({"a": ["fin"], "b": ["ok", "fin"]})), "ok")
 
+    def test_un_tropiezo_no_aparta_y_dos_si(self):
+        m = self.monta({"a": [], "b": []})
+        m._fallo("a", None, TimeoutError())
+        self.assertEqual(m._disponibles(("a", "b")), ["a", "b"])
+        m._fallo("a", None, TimeoutError())
+        self.assertEqual(m._disponibles(("a", "b")), ["b", "a"])
+
 
 if __name__ == "__main__":
     unittest.main()
