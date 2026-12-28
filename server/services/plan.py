@@ -59,7 +59,7 @@ TEMAS = {
 def _entero(v: Any, minimo: int, maximo: int) -> int | None:
     try:
         n = int(float(v))
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return None
     return n if minimo <= n <= maximo else None
 
