@@ -87,13 +87,13 @@ a { color: inherit; text-decoration: none; }
 .ficha-idea:hover { background: rgba(255, 95, 151, .2); border-color: rgba(255, 95, 151, .55); transform: translateY(-2px); }
 
 /* ---------- mural de carteles ---------- */
-.mural { flex: 1; min-height: 340px; margin-top: clamp(26px, 5svh, 56px); perspective: max(900px, 80vw); perspective-origin: 50% 0; overflow: hidden; opacity: 0; transition: opacity 1.2s;
+.mural { flex: 1; min-height: 340px; margin-top: clamp(0px, calc(5svh - 36px), 20px); padding-top: 36px; /* sitio para el cartel que sube al pasar el raton */ perspective: max(900px, 80vw); perspective-origin: 50% 0; overflow: hidden; opacity: 0; transition: opacity 1.2s;
   -webkit-mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent); mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent); }
 .mural.es-listo { opacity: 1; }
 .mural-plano { display: grid; gap: 16px; width: 116%; margin-left: -8%; transform: rotateX(34deg); transform-origin: 50% 0; }
 .cinta { display: flex; width: max-content; animation: corre 100s linear infinite; }
 .cinta.al-reves { animation-direction: reverse; }
-.mural:hover .cinta, .mural:focus-within .cinta { animation-play-state: paused; }
+.mural:has(.cinta-cartel:focus-visible) .cinta { animation-play-state: paused; }   /* solo al recorrerlos con el teclado; con el raton no se para nunca */
 @keyframes corre { to { transform: translateX(calc(-100% / var(--copias, 2))); } }   /* justo una tira: empalma sin salto haya las que haya */
 .cinta-tira { display: flex; gap: 16px; padding-right: 16px; }
 .cinta-cartel { flex: none; width: clamp(150px, 7.4vw, 210px); aspect-ratio: 2 / 3; border-radius: 16px; overflow: hidden; background: var(--solida); transition: transform .4s var(--suelta); }
