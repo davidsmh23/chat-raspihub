@@ -54,7 +54,7 @@ def create_app() -> Flask:
             r.headers["Cache-Control"] = "public, max-age=31536000, immutable" if path.startswith(("assets/", "fonts/")) else "public, max-age=86400"
             return r
         if path.startswith(("assets/", "fonts/")) or "." in path.rsplit("/", 1)[-1]:
-            return jsonify({"error": "No existe"}), 404
+            return jsonify({"error": "No existe"}), 404, {"Cache-Control": "no-store"}      # que un fichero que aún no está no se quede en ninguna caché
         r = send_from_directory(s.dist_dir, "index.html")
         r.headers["Cache-Control"] = "no-cache"
         return r
