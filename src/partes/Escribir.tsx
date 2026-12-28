@@ -23,6 +23,7 @@ export function Escribir({ ocupado, grande, alEnviar, alParar }: Props) {
     if (!c) return;
     c.style.height = "auto";
     c.style.height = `${Math.min(c.scrollHeight, 168)}px`;
+    c.style.overflowY = c.scrollHeight > 168 ? "auto" : "hidden"; // con el zoom del navegador, un píxel de redondeo sacaba la barra
   }, [texto]);
 
   const enviar = () => {
