@@ -5,44 +5,58 @@ from dataclasses import dataclass
 from pathlib import Path
 
 
+def _txt(nombre: str, defecto: str = "") -> str:
+    return (os.getenv(nombre) or defecto).strip()
+
+
+def _num(nombre: str, defecto: float) -> float:
+    try:
+        return float(_txt(nombre) or defecto)
+    except ValueError:
+        return defecto
+
+
 @dataclass(frozen=True, slots=True)
 class Settings:
-    app_name: str
-    secret_key: str
     port: int
     dist_dir: Path
-    genai_api_key: str | None
-    default_model: str
+    data_dir: Path
+    # Jellyfin: la URL interna es para las llamadas; la pública, para enlaces e imágenes
     jellyfin_url: str
     jellyfin_public_url: str
-    jellyfin_api_key: str | None
-    jellyfin_user_id: str | None
-    tmdb_api_key: str | None
-    omdb_api_key: str | None
-    cache_refresh_interval_seconds: int
-    tmdb_audit_ttl_seconds: int
-    max_session_messages: int
+    jellyfin_api_key: str
+    jellyfin_user_id: str
+    refresh_seconds: int
+    # Workers AI: planificador (entiende), redactor (responde) y vectores (busca por significado)
+    cf_account_id: str
+    cf_token: str
+    planner_models: tuple[str, ...]
+    writer_models: tuple[str, ...]
+    embed_model: str
+    daily_neurons: float
+    # Límites por visitante
+    per_minute: int
+    per_day: int
 
     @classmethod
     def from_env(cls) -> "Settings":
-        root_dir = Path(__file__).resolve().parent.parent
+        raiz = Path(__file__).resolve().parent.parent
+        lista = lambda s: tuple(x.strip() for x in s.split(",") if x.strip())
         return cls(
-            app_name=os.getenv("APP_NAME", "RaspiHub AI"),
-            secret_key=os.getenv("FLASK_SECRET_KEY", "change-me-in-production"),
-            port=int(os.getenv("PORT", "3752")),
-            dist_dir=root_dir / "dist",
-            genai_api_key=os.getenv("GENAI_API_KEY"),
-            default_model=os.getenv("GENAI_DEFAULT_MODEL", "gemini-2.5-flash"),
-            jellyfin_url=os.getenv("JELLYFIN_URL", "http://jellyfin:8096").rstrip("/"),
-            jellyfin_public_url=os.getenv(
-                "JELLYFIN_PUBLIC_URL",
-                os.getenv("JELLYFIN_URL", "http://jellyfin:8096"),
-            ).rstrip("/"),
-            jellyfin_api_key=os.getenv("JELLYFIN_API_KEY"),
-            jellyfin_user_id=os.getenv("JELLYFIN_USER_ID"),
-            tmdb_api_key=os.getenv("TMDB_API_KEY"),
-            omdb_api_key=os.getenv("OMDB_API_KEY"),
-            cache_refresh_interval_seconds=int(os.getenv("CACHE_REFRESH_INTERVAL_SECONDS", "3600")),
-            tmdb_audit_ttl_seconds=int(os.getenv("TMDB_AUDIT_TTL_SECONDS", "21600")),
-            max_session_messages=int(os.getenv("MAX_SESSION_MESSAGES", "12")),
+            port=int(_num("PORT", 3752)),
+            dist_dir=raiz / "dist",
+            data_dir=Path(_txt("DATA_DIR", str(raiz / "data"))),
+            jellyfin_url=_txt("JELLYFIN_URL", "http://jellyfin:8096").rstrip("/"),
+            jellyfin_public_url=_txt("JELLYFIN_PUBLIC_URL", _txt("JELLYFIN_URL", "http://jellyfin:8096")).rstrip("/"),
+            jellyfin_api_key=_txt("JELLYFIN_API_KEY"),
+            jellyfin_user_id=_txt("JELLYFIN_USER_ID"),
+            refresh_seconds=int(_num("CACHE_REFRESH_INTERVAL_SECONDS", 3600)),
+            cf_account_id=_txt("CF_ACCOUNT_ID"),
+            cf_token=_txt("CF_WORKERS_AI_TOKEN"),
+            planner_models=lista(_txt("PLANNER_MODELS", "@cf/google/gemma-4-26b-a4b-it")),
+            writer_models=lista(_txt("WRITER_MODELS", "@cf/google/gemma-4-26b-a4b-it")),
+            embed_model=_txt("EMBED_MODEL", "@cf/baai/bge-m3"),
+            daily_neurons=_num("DAILY_NEURONS", 6000),
+            per_minute=int(_num("LIMIT_PER_MINUTE", 12)),
+            per_day=int(_num("LIMIT_PER_DAY", 150)),
         )

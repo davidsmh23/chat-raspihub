@@ -1,73 +1,99 @@
-import { Clapperboard, Film, Moon, Sun, Tv } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
 
-import { ChatPanel } from "@/components/chat/ChatPanel";
-import { useTheme } from "@/contexts/theme-context";
-import { useChat } from "@/hooks/use-chat";
-import { useLibraryOverview } from "@/hooks/use-library-overview";
-
-function StatusBadge({ active, label }: { active: boolean; label: string }) {
-  return (
-    <span className={`status-badge ${active ? "active" : "inactive"}`}>
-      <span className="status-dot" />
-      {label}
-    </span>
-  );
-}
+import { inicio, type Ficha, type Inicio } from "./api";
+import { useCharla } from "./charla";
+import { Detalle } from "./partes/Detalle";
+import { Escribir } from "./partes/Escribir";
+import { Mas } from "./partes/Iconos";
+import { Portada } from "./partes/Portada";
+import { Turno } from "./partes/Turno";
 
 export default function App() {
-  const { data: overview } = useLibraryOverview();
-  const { messages, isSending, sendMessage } = useChat();
-  const { theme, toggleTheme } = useTheme();
+  const c = useCharla();
+  const [datos, setDatos] = useState<Inicio | null>(null);
+  const [abierta, setAbierta] = useState<Ficha | null>(null);
+  const charlando = c.turnos.length > 0;
+
+  useEffect(() => {
+    inicio()
+      .then(setDatos)
+      .catch(() => {}); // sin portada bonita también se puede preguntar
+  }, []);
+
+  const enviar = useCallback((mensaje: string, base?: string) => void c.enviar(mensaje, base), [c.enviar]);
+  const nueva = () => {
+    c.nueva();
+    window.scrollTo({ top: 0, behavior: "instant" });
+  };
 
   return (
-    <div className="app-stage">
-      <div className="background-veil" aria-hidden />
-      <div className="background-grid" aria-hidden />
-
-      <header className="topbar">
-        <div className="brand">
-          <div className="brand-mark">
-            <Clapperboard size={20} strokeWidth={2.25} />
-          </div>
-          <div className="brand-text">
-            <p>Cartelera</p>
-            <small>Chat de tu biblioteca Jellyfin</small>
-          </div>
-        </div>
-
-        <div className="topbar-actions">
-          <div className="topbar-row">
-            {overview && (
-              <div className="library-stat">
-                <span>
-                  <Film size={12} />
-                  <strong>{overview.stats.movies}</strong> peliculas
-                </span>
-                <span className="divider" aria-hidden />
-                <span>
-                  <Tv size={12} />
-                  <strong>{overview.stats.series}</strong> series
-                </span>
-              </div>
+    <>
+      <header className="barra">
+        <div className="ancho">
+          <a
+            className="marca"
+            href="/"
+            onClick={(e) => {
+              e.preventDefault();
+              nueva();
+            }}
+          >
+            <img src="/favicon.svg" alt="" width="30" height="30" />
+            Cartelera
+          </a>
+          <nav>
+            {charlando ? (
+              <button type="button" className="pastilla" onClick={nueva}>
+                <Mas />
+                Empezar otra
+              </button>
+            ) : (
+              <a className="enlace" href="https://davidsmh.es/services">
+                Más servicios
+              </a>
             )}
-            <button type="button" className="icon-button" onClick={toggleTheme} title="Cambiar tema">
-              {theme === "dark" ? <Sun size={15} /> : <Moon size={15} />}
-            </button>
-          </div>
-
-          <div className="topbar-row">
-            <div className="status-group">
-              <StatusBadge active={overview?.sync.isConnected ?? false} label="Jellyfin" />
-              <StatusBadge active={overview?.capabilities.tmdbConfigured ?? false} label="TMDB" />
-              <StatusBadge active={overview?.capabilities.assistantConfigured ?? false} label="IA" />
-            </div>
-          </div>
+          </nav>
         </div>
       </header>
 
-      <main className="app-main">
-        <ChatPanel messages={messages} isSending={isSending} onSendMessage={sendMessage} />
-      </main>
-    </div>
+      {charlando ? (
+        <main className="charla ancho">
+          <h1 className="solo-lector">Conversación</h1>
+          {c.turnos.map((t, i) => (
+            <Turno
+              key={t.id}
+              turno={t}
+              ultimo={i === c.turnos.length - 1}
+              ocupado={c.ocupado}
+              carteles={datos?.carteles ?? []}
+              vistas={c.vistas}
+              alMarcar={c.marcar}
+              alAbrir={setAbierta}
+              alEnviar={enviar}
+              alReintentar={c.reintentar}
+            />
+          ))}
+          <div className="pie-charla">
+            <Escribir ocupado={c.ocupado} alEnviar={enviar} alParar={c.parar} />
+            <p className="aviso">
+              {c.vistas.length ? (
+                <>
+                  {c.vistas.length === 1 ? "1 título marcado como visto" : `${c.vistas.length} títulos marcados como vistos`}, no los recomiendo.{" "}
+                  <button type="button" onClick={c.olvidar}>
+                    Olvidarlos
+                  </button>
+                </>
+              ) : (
+                "Lo escribe una IA con los datos de la biblioteca: puede equivocarse en algún matiz."
+              )}
+            </p>
+          </div>
+        </main>
+      ) : (
+        <Portada datos={datos} alEnviar={enviar} alAbrir={setAbierta} />
+      )}
+
+      <Detalle ficha={abierta} vistas={c.vistas} alCerrar={() => setAbierta(null)} alMarcar={c.marcar} alEnviar={enviar} />
+    </>
   );
 }
